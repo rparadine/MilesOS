@@ -2,7 +2,7 @@
 ; Description: Makes the CPU use a new segment table and task state segment.
 ;
 ; Future features:
-;   - Give every CPU core a pointer to its own data
+;   - Load the tables on the other CPU cores
 
 bits 64
 section .text
@@ -17,7 +17,7 @@ gdt_load:
     mov es, edx
     mov ss, edx
     
-    ; Nothing uses these two yet, so leave them empty.
+    ; These do not need a segment. cpu_init gives GS its address afterward.
     xor eax, eax
     mov fs, eax
     mov gs, eax

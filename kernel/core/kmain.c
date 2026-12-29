@@ -10,7 +10,6 @@
 
 #include "boot.h"
 #include "cpu.h"
-#include "gdt.h"
 #include "log.h"
 #include "panic.h"
 #include "serial.h"
@@ -25,7 +24,7 @@ _Noreturn void kmain(void)
     if (serial_init()) {
         kprintf(LOG_DEBUG, "serial port is ready");
     }
-    gdt_init();
+    cpu_init();
 
     // From here on, messages appear on the screen too.
     boot_init();

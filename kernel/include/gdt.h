@@ -5,11 +5,14 @@
  *
  * Future features:
  *   - Choose the stack to use when a user program enters the kernel
- *   - Give every CPU core its own table
  */
 
 #ifndef MILESOS_GDT_H
 #define MILESOS_GDT_H
+
+#include <stdint.h>
+
+struct cpu;
 
 /*
  * Values for the segment registers.
@@ -25,6 +28,9 @@
 #define GDT_USER_CODE (0x20 | 3)
 #define GDT_TASK_STATE 0x28
 
+// The empty first entry, the five above, and a second half for the task state.
+#define GDT_ENTRY_COUNT 7
+
 /*
  * Faults that get a stack of their own, because they can happen when the normal
  * one is broken or half set up. The CPU counts these from 1.
@@ -33,8 +39,22 @@
 #define FAULT_STACK_NMI           2
 #define FAULT_STACK_MACHINE_CHECK 3
 #define FAULT_STACK_COUNT         3
+#define FAULT_STACK_SIZE          0x4000
 
-// Replace the bootloader's segment table with our own, and set up the fault stacks.
-void gdt_init(void);
+// Where the CPU finds its stacks. See the Intel SDM Volume 3A, "64-Bit TSS".
+struct task_state {
+    uint32_t reserved0;
+    uint64_t privilege_stacks[3]; // For entering the kernel from a user program. Not needed yet.
+    uint64_t reserved1;
+    uint64_t fault_stacks[7]; // The CPU calls this the interrupt stack table (IST).
+    uint64_t reserved2;
+    uint16_t reserved3;
+    uint16_t port_permissions; // Where the list of I/O ports that programs may use starts.
+} __attribute__((packed));
+
+_Static_assert(sizeof(struct task_state) == 104, "the CPU defines this layout");
+
+// Give a core its own segment table and fault stacks. Has to run on that core.
+void gdt_init(struct cpu *cpu);
 
 #endif
