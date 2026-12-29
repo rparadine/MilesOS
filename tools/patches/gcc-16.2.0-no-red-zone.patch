@@ -1,0 +1,24 @@
+Build a second copy of libgcc without the red zone, for use in the kernel.
+
+This patch changes GCC, so it has GCC's license rather than the MilesOS one.
+SPDX-License-Identifier: GPL-3.0-or-later
+
+diff -ruN a/gcc/config/i386/t-x86_64-elf b/gcc/config/i386/t-x86_64-elf
+--- a/gcc/config/i386/t-x86_64-elf
++++ b/gcc/config/i386/t-x86_64-elf
+@@ -0,0 +1,4 @@
++# MilesOS: also build libgcc without the red zone, for use in the kernel.
++# GCC picks this copy automatically whenever -mno-red-zone is passed.
++MULTILIB_OPTIONS += mno-red-zone
++MULTILIB_DIRNAMES += no-red-zone
+diff -ruN a/gcc/config.gcc b/gcc/config.gcc
+--- a/gcc/config.gcc
++++ b/gcc/config.gcc
+@@ -2013,6 +2013,7 @@
+ 	tm_file="${tm_file} i386/unix.h i386/att.h elfos.h newlib-stdint.h i386/i386elf.h"
+ 	;;
+ x86_64-*-elf*)
++	tmake_file="${tmake_file} i386/t-x86_64-elf"
+ 	tm_file="${tm_file} i386/unix.h i386/att.h elfos.h newlib-stdint.h i386/i386elf.h i386/x86-64.h"
+ 	;;
+ x86_64-*-rtems*)

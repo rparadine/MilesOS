@@ -1,0 +1,35 @@
+/*
+ * File: test.h
+ * Description: Declares what the test files that run on Linux share.
+ *
+ * Future features:
+ *   - Run only the tests that were asked for
+ */
+
+#ifndef MILESOS_TEST_H
+#define MILESOS_TEST_H
+
+#include <stdio.h>
+
+extern int checks, failures;
+
+#define CHECK(condition)                                                                           \
+    do {                                                                                           \
+        checks++;                                                                                  \
+        if (!(condition)) {                                                                        \
+            failures++;                                                                            \
+            printf("FAIL  %s:%d: %s\n", __FILE__, __LINE__, #condition);                           \
+        }                                                                                          \
+    } while (0)
+
+void test_console(void);
+void test_panic(void);
+
+// What the kernel sent to the stand-in serial port.
+extern char printed[1024];
+void clear_printed(void);
+
+// If set, called before each character reaches the serial port.
+extern void (*before_serial)(void);
+
+#endif

@@ -1,0 +1,6 @@
+build/
+plans/
+*.o
+*.iso
+*.img
+*.rpinfo
