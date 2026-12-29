@@ -1,6 +1,7 @@
 /*
  * File: cpu.h
- * Description: Declares the small CPU operations that C code cannot do on its own.
+ * Description: Declares the data each CPU core has to itself, and the small CPU operations that
+ *              C code cannot do on its own.
  *
  * Future features:
  *   - Detect which features the CPU supports
@@ -11,6 +12,40 @@
 
 #ifndef MILESOS_CPU_H
 #define MILESOS_CPU_H
+
+#include "gdt.h"
+
+#include <stdint.h>
+
+// What a CPU core keeps to itself. Other cores should leave it alone.
+struct cpu {
+    struct cpu *self; // Has to be first. See cpu_current.
+    uint64_t gdt[GDT_ENTRY_COUNT];
+    struct task_state task_state;
+    uint8_t fault_stacks[FAULT_STACK_COUNT][FAULT_STACK_SIZE] __attribute__((aligned(16)));
+};
+
+// Set up the core this runs on. cpu_current only works after this.
+void cpu_init(void);
+
+// The data of the core this runs on.
+static inline struct cpu *cpu_current(void)
+{
+    struct cpu *cpu;
+
+    // GS cannot be read as a pointer directly, so the data starts with its own address.
+    __asm__ volatile("movq %%gs:0, %0" : "=r"(cpu));
+    return cpu;
+}
+
+// Change one of the CPU's model-specific registers, which hold its settings.
+static inline void cpu_write_msr(uint32_t msr, uint64_t value)
+{
+    uint32_t low = (uint32_t)value;
+    uint32_t high = (uint32_t)(value >> 32);
+
+    __asm__ volatile("wrmsr" : : "c"(msr), "a"(low), "d"(high));
+}
 
 // Stop hardware from interrupting this CPU.
 void cpu_disable_interrupts(void);

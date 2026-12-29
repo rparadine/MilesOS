@@ -74,7 +74,7 @@ KOBJ := $(KSRC:%=$(OUT)/obj/%.o)
 
 # Build
 
-.PHONY: all iso run run-uefi debug debug-uefi gdb test test-toolchain test-kernel test-library test-boot clean help
+.PHONY: all iso run run-uefi debug debug-uefi gdb test test-toolchain test-kernel test-library test-boot test-cpu clean help
 .DELETE_ON_ERROR:
 
 all: $(KERNEL)
@@ -154,7 +154,9 @@ UEFI_FLAGS := -drive if=pflash,format=raw,readonly=on,file=$(OVMF_CODE) \
 DEBUG_FLAGS := -accel tcg -cpu max -S -gdb tcp:127.0.0.1:1234 -no-shutdown \
                -d int,cpu_reset -D build/qemu.log
 
-# UEFI firmware writes its settings here, so work on a copy.
+# UEFI firmware writes its settings here, so give it a fresh copy for every run.
+# It remembers old boot devices, and can end up starting its own shell instead.
+.PHONY: $(UEFI_VARS)
 $(UEFI_VARS):
 	@mkdir -p $(@D)
 	cp $(OVMF_VARS) $@
@@ -181,7 +183,7 @@ gdb: $(KERNEL)
 
 # Test and clean
 
-test: test-toolchain test-kernel test-library test-boot
+test: test-toolchain test-kernel test-library test-boot test-cpu
 
 test-toolchain:
 	@CROSS=$(CROSS) sh tests/toolchain.sh
@@ -210,6 +212,10 @@ test-library: $(OUT)/tests/library
 # Starts the image in QEMU in every way it is meant to boot.
 test-boot: $(ISO)
 	@QEMU=$(QEMU) OVMF_CODE=$(OVMF_CODE) OVMF_VARS=$(OVMF_VARS) sh tests/boot.sh $(ISO)
+
+# Asks QEMU what the CPU looks like once the kernel has started.
+test-cpu: $(ISO) $(KERNEL)
+	@CROSS=$(CROSS) QEMU=$(QEMU) sh tests/cpu-state.sh $(ISO) $(KERNEL)
 
 clean:
 	rm -rf build
