@@ -1,8 +1,8 @@
 ; File: gdt.asm
-; Description: Makes the CPU use a new segment table.
+; Description: Makes the CPU use a new segment table and task state segment.
 ;
 ; Future features:
-;   - Tell the CPU where the stacks for serious faults are
+;   - Give every CPU core a pointer to its own data
 
 bits 64
 section .text
@@ -28,4 +28,11 @@ gdt_load:
     push rax
     retfq
 .new_code_segment:
+    ret
+
+; void gdt_load_task_state(uint64_t selector)
+; The CPU marks the table entry as in use, so this only works once per entry.
+global gdt_load_task_state:function
+gdt_load_task_state:
+    ltr di
     ret

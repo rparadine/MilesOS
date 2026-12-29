@@ -1,9 +1,10 @@
 /*
  * File: gdt.h
- * Description: Sets up the segment table, which tells the CPU what kernel and user code may do.
+ * Description: Sets up the segment table, which tells the CPU what kernel and user code may do,
+ *              and the stacks for serious faults.
  *
  * Future features:
- *   - Give serious faults their own stacks, so that they can always be reported
+ *   - Choose the stack to use when a user program enters the kernel
  *   - Give every CPU core its own table
  */
 
@@ -22,8 +23,18 @@
 #define GDT_KERNEL_DATA 0x10
 #define GDT_USER_DATA (0x18 | 3)
 #define GDT_USER_CODE (0x20 | 3)
+#define GDT_TASK_STATE 0x28
 
-// Replace the bootloader's segment table with our own.
+/*
+ * Faults that get a stack of their own, because they can happen when the normal
+ * one is broken or half set up. The CPU counts these from 1.
+ */
+#define FAULT_STACK_DOUBLE_FAULT  1
+#define FAULT_STACK_NMI           2
+#define FAULT_STACK_MACHINE_CHECK 3
+#define FAULT_STACK_COUNT         3
+
+// Replace the bootloader's segment table with our own, and set up the fault stacks.
 void gdt_init(void);
 
 #endif
