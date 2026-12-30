@@ -196,10 +196,10 @@ test-kernel: $(KERNEL)
 LIBRARY_OBJ := $(addprefix $(OUT)/obj/kernel/,core/string.c.o core/format.c.o core/log.c.o \
                  core/panic.c.o \
                  core/console.c.o drivers/video/framebuffer.c.o drivers/video/font.asm.o \
-                 arch/x86_64/memory.asm.o)
+                 arch/x86_64/interrupt.c.o arch/x86_64/interrupt.asm.o arch/x86_64/memory.asm.o)
 LIBRARY_TESTS := $(sort $(wildcard tests/host/*.c))
 
-$(OUT)/tests/library: $(LIBRARY_TESTS) tests/host/test.h kernel/include/boot.h kernel/include/panic.h $(LIBRARY_OBJ)
+$(OUT)/tests/library: $(LIBRARY_TESTS) tests/host/test.h kernel/include/boot.h kernel/include/panic.h kernel/include/interrupt.h $(LIBRARY_OBJ)
 	@mkdir -p $(@D)
 	$(CROSS)ld -r $(LIBRARY_OBJ) -o $(OUT)/tests/kernel.o
 	$(CROSS)objcopy --prefix-symbols=k_ $(OUT)/tests/kernel.o

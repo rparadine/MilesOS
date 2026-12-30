@@ -11,6 +11,7 @@
 #include "test.h"
 
 #include "../../kernel/include/boot.h"
+#include "../../kernel/include/interrupt.h"
 
 // The kernel's functions have a k_ prefix here.
 #define panic_at k_panic_at
@@ -21,6 +22,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+void k_interrupt_handle(const struct interrupt_frame *frame);
 bool k_console_init(const struct boot_framebuffer *layout, void *pixels);
 
 static const char *expected;
@@ -144,6 +146,55 @@ static void draw_outside(void)
     k_framebuffer_fill(60, 0, 5, 1, 0);
 }
 
+// Every value is different, so that a mix-up cannot go unnoticed.
+static struct interrupt_frame frame = {
+    .rax = 0xA1,
+    .rbx = 0xB1,
+    .rcx = 0xC1,
+    .rdx = 0xD1,
+    .rsi = 0x51,
+    .rdi = 0xD2,
+    .rbp = 0xB2,
+    .r8 = 8,
+    .r9 = 9,
+    .r10 = 0x10,
+    .r11 = 0x11,
+    .r12 = 0x12,
+    .r13 = 0x13,
+    .r14 = 0x14,
+    .r15 = 0x15,
+    .rsp = 0x52,
+    .cs = 0x8,
+    .ss = 0x18,
+    .rip = 0xFFFFFFFF80001234,
+    .rflags = 0x246,
+};
+
+static void exception(void)
+{
+    k_interrupt_handle(&frame);
+}
+
+static bool reports(uint64_t vector, uint64_t error_code, const char *message)
+{
+    char text[1024];
+
+    frame.vector = vector;
+    frame.error_code = error_code;
+    snprintf(text, sizeof(text),
+             "\n[panic] %s\n"
+             "[panic] in the code at 0xffffffff80001234\n"
+             "[panic] rax 00000000000000a1  rbx 00000000000000b1  rcx 00000000000000c1\n"
+             "[panic] rdx 00000000000000d1  rsi 0000000000000051  rdi 00000000000000d2\n"
+             "[panic] rbp 00000000000000b2  rsp 0000000000000052  r8  0000000000000008\n"
+             "[panic] r9  0000000000000009  r10 0000000000000010  r11 0000000000000011\n"
+             "[panic] r12 0000000000000012  r13 0000000000000013  r14 0000000000000014\n"
+             "[panic] r15 0000000000000015  rflags 0x246  cs 0x8  ss 0x18\n"
+             "[panic] MilesOS has stopped. Restart the computer to continue.\n",
+             message);
+    return panics_with(exception, text);
+}
+
 #define STOPPED "[panic] MilesOS has stopped. Restart the computer to continue.\n"
 
 void test_panic(void)
@@ -160,6 +211,16 @@ void test_panic(void)
                                     "\n[panic] reporting that failed: cable %d"
                                     "\n[panic] at second place\n"));
     CHECK(panics_with(endless_panic, ""));
+
+    // The first and last names, one with a gap before it, and numbers without a name.
+    expected_line = 0;
+    CHECK(reports(0, 0, "divide error (CPU exception 0), error code 0x0"));
+    CHECK(reports(14, 2, "page fault (CPU exception 14), error code 0x2"));
+    CHECK(reports(16, 0, "x87 floating point error (CPU exception 16), error code 0x0"));
+    CHECK(reports(30, 1, "security exception (CPU exception 30), error code 0x1"));
+    CHECK(reports(31, 0, "unknown problem (CPU exception 31), error code 0x0"));
+    CHECK(reports(32, 0, "unexpected interrupt 32"));
+    CHECK(reports(255, 0, "unexpected interrupt 255"));
 
     ASSERT(++evaluated);
     CHECK(evaluated == CONFIG_DEBUG);

@@ -27,7 +27,13 @@ struct interrupt_frame {
     uint64_t rip, cs, rflags, rsp, ss;
 };
 
+// Print every register in the frame, as part of an error report.
+void interrupt_print_registers(const struct interrupt_frame *frame);
+
 // Start catching exceptions on this core. The segment table has to be set up first.
 void interrupt_init(void);
+
+// Use a bad pointer on purpose, to see whether that gets reported.
+_Noreturn void interrupt_test(void);
 
 #endif

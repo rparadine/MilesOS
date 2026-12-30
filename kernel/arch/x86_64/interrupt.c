@@ -3,13 +3,14 @@
  * Description: Builds the interrupt table (IDT) and decides what to do about each exception.
  *
  * Future features:
- *   - Name each exception and show the CPU's registers
+ *   - Explain what caused a page fault
  *   - Let drivers handle interrupts from their devices
  *   - Stop only the program that caused an exception, not the whole system
  */
 
 #include "interrupt.h"
 #include "gdt.h"
+#include "log.h"
 #include "panic.h"
 
 #include <stddef.h>
@@ -60,12 +61,59 @@ void interrupt_load_table(const struct interrupt_table_pointer *pointer);
 // Called from interrupt.asm
 void interrupt_handle(const struct interrupt_frame *frame);
 
+/*
+ * See the Intel SDM Volume 3A, "Exception and Interrupt Vectors", and the AMD
+ * manual Volume 2 for 28 to 30. The numbers left out are reserved.
+ */
+static const char *const exception_names[EXCEPTION_COUNT] = {
+    [0] = "divide error",
+    [1] = "debug exception",
+    [VECTOR_NMI] = "non-maskable interrupt",
+    [3] = "breakpoint",
+    [4] = "overflow",
+    [5] = "bound range exceeded",
+    [6] = "invalid opcode",
+    [7] = "floating point not available",
+    [VECTOR_DOUBLE_FAULT] = "double fault",
+    [9] = "coprocessor segment overrun",
+    [10] = "invalid task state segment",
+    [11] = "segment not present",
+    [12] = "stack segment fault",
+    [13] = "general protection fault",
+    [14] = "page fault",
+    [16] = "x87 floating point error",
+    [17] = "alignment check",
+    [VECTOR_MACHINE_CHECK] = "machine check",
+    [19] = "SIMD floating point error",
+    [20] = "virtualization exception",
+    [21] = "control protection exception",
+    [28] = "hypervisor injection exception",
+    [29] = "VMM communication exception",
+    [30] = "security exception",
+};
+
+void interrupt_print_registers(const struct interrupt_frame *frame)
+{
+    // Three to a line, so that it fits on a screen of 80 columns.
+    kprintf(LOG_PANIC, "rax %016lx  rbx %016lx  rcx %016lx", frame->rax, frame->rbx, frame->rcx);
+    kprintf(LOG_PANIC, "rdx %016lx  rsi %016lx  rdi %016lx", frame->rdx, frame->rsi, frame->rdi);
+    kprintf(LOG_PANIC, "rbp %016lx  rsp %016lx  r8  %016lx", frame->rbp, frame->rsp, frame->r8);
+    kprintf(LOG_PANIC, "r9  %016lx  r10 %016lx  r11 %016lx", frame->r9, frame->r10, frame->r11);
+    kprintf(LOG_PANIC, "r12 %016lx  r13 %016lx  r14 %016lx", frame->r12, frame->r13, frame->r14);
+    kprintf(LOG_PANIC, "r15 %016lx  rflags 0x%lx  cs 0x%lx  ss 0x%lx", frame->r15, frame->rflags,
+            frame->cs, frame->ss);
+}
+
 void interrupt_handle(const struct interrupt_frame *frame)
 {
-    const char *kind = frame->vector < EXCEPTION_COUNT ? "CPU exception" : "unexpected interrupt";
+    if (frame->vector >= EXCEPTION_COUNT) {
+        panic_interrupted(frame, "unexpected interrupt %lu", frame->vector);
+    }
 
-    panic("%s %lu, error code 0x%lx, in the code at %p", kind, frame->vector, frame->error_code,
-          (void *)frame->rip);
+    const char *name = exception_names[frame->vector];
+
+    panic_interrupted(frame, "%s (CPU exception %lu), error code 0x%lx",
+                      name ? name : "unknown problem", frame->vector, frame->error_code);
 }
 
 static void add_gate(size_t vector)

@@ -40,9 +40,9 @@ _Noreturn void kmain(void)
     if (has_word(boot_info.cmdline, "test-panic")) {
         panic("this is only a test");
     }
-    // The same for a CPU exception. Nothing is ever kept at this address.
+    // The same for a CPU exception.
     if (has_word(boot_info.cmdline, "test-exception")) {
-        *(volatile uint32_t *)0xBAD000 = 1;
+        interrupt_test();
     }
 
     kprintf(LOG_INFO, "nothing left to do, halting");

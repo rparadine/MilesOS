@@ -33,7 +33,8 @@ END
 }
 
 "$QEMU" -M q35 -m 512M -accel tcg -cpu max -display none -monitor none -no-reboot -nic none \
-    -cdrom "$dir/test.iso" -serial "file:$dir/serial" >"$dir/qemu" 2>&1 &
+    -cdrom "$dir/test.iso" -serial "file:$dir/serial" \
+    -d int -D "$dir/interrupts" >"$dir/qemu" 2>&1 &
 pid=$!
 waited=0
 while [ "$waited" -lt "$limit" ]; do
@@ -46,11 +47,27 @@ done
 kill "$pid" 2>/dev/null || :
 wait "$pid" 2>/dev/null || :
 
-# 14 is a page fault, and 2 means that the kernel tried to write.
-if grep -q '\[panic\].* CPU exception 14, error code 0x2, ' "$dir/serial"; then
-    echo "ok    a bad pointer is reported"
-else
-    echo "FAIL  a bad pointer is reported"
-    tail -n 5 "$dir/qemu" "$dir/serial" 2>/dev/null || :
-    exit 1
+failed=0
+check() { # Description, whether it worked (0 means yes)
+    if [ "$2" -eq 0 ]; then printf 'ok    %s\n' "$1"; else printf 'FAIL  %s\n' "$1"; failed=1; fi
+}
+
+# 2 means that the kernel tried to write.
+result=0
+grep -q '\[panic\].* page fault (CPU exception 14), error code 0x2' "$dir/serial" || result=1
+check "a bad pointer is reported by name" "$result"
+
+# QEMU logged the registers too. Turn both lists into lines like "rax 0123".
+tr -d '\r' <"$dir/serial" | grep -Eo '\br[a-z0-9]{1,2} +[0-9a-f]{16}\b' |
+    tr -s ' ' | sort >"$dir/reported"
+awk '/ v=0e /{ block = "" } { block = block "\n" $0 } END { print block }' "$dir/interrupts" |
+    grep -Eo '\bR[A-Z0-9]{1,2} *=[0-9a-f]{16}\b' | grep -v '^RIP' |
+    tr -d ' ' | tr '=' ' ' | sed 's/^R\([A-Z]*\)/r\L\1/' | sort >"$dir/actual"
+result=0
+[ "$(wc -l <"$dir/actual")" -eq 16 ] && cmp -s "$dir/reported" "$dir/actual" || result=1
+check "all 16 registers are reported correctly" "$result"
+
+if [ "$failed" -ne 0 ]; then
+    tail -n 12 "$dir/qemu" "$dir/serial" "$dir/actual" 2>/dev/null || :
 fi
+exit "$failed"

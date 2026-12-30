@@ -4,7 +4,6 @@
  *
  * Future features:
  *   - List the function calls that led to the problem
- *   - Show the CPU's registers
  *   - Stop the other CPU cores first
  *   - Save the message so that it can be read after a restart
  */
@@ -13,6 +12,8 @@
 #define MILESOS_PANIC_H
 
 #include "format.h"
+
+struct interrupt_frame;
 
 /*
  * Report the problem on the screen and serial port, then halt for good. Takes a
@@ -45,5 +46,9 @@
 
 // Use the macros above, which fill in 'where'.
 _Noreturn void panic_at(const char *where, const char *pattern, ...) PRINTF_LIKE(2, 3);
+
+// For a problem that the CPU reported. Shows what the CPU was doing at that moment.
+_Noreturn void panic_interrupted(const struct interrupt_frame *frame, const char *pattern, ...)
+    PRINTF_LIKE(2, 3);
 
 #endif
