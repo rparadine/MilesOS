@@ -52,10 +52,12 @@ check() { # Description, whether it worked (0 means yes)
     if [ "$2" -eq 0 ]; then printf 'ok    %s\n' "$1"; else printf 'FAIL  %s\n' "$1"; failed=1; fi
 }
 
-# 2 means that the kernel tried to write.
 result=0
 grep -q '\[panic\].* page fault (CPU exception 14), error code 0x2' "$dir/serial" || result=1
 check "a bad pointer is reported by name" "$result"
+result=0
+grep -q '\[panic\].* the kernel tried to write to 0xbad000, but it is not mapped' "$dir/serial" || result=1
+check "the page fault is explained" "$result"
 
 # QEMU logged the registers too. Turn both lists into lines like "rax 0123".
 tr -d '\r' <"$dir/serial" | grep -Eo '\br[a-z0-9]{1,2} +[0-9a-f]{16}\b' |
@@ -68,6 +70,6 @@ result=0
 check "all 16 registers are reported correctly" "$result"
 
 if [ "$failed" -ne 0 ]; then
-    tail -n 12 "$dir/qemu" "$dir/serial" "$dir/actual" 2>/dev/null || :
+    tail -n 14 "$dir/qemu" "$dir/serial" "$dir/actual" 2>/dev/null || :
 fi
 exit "$failed"

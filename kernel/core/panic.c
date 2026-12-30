@@ -56,7 +56,7 @@ static _Noreturn void stop(const struct interrupt_frame *frame, const char *wher
         vkprintf(LOG_PANIC, pattern, args);
         if (frame) {
             kprintf(LOG_PANIC, "in the code at %p", (void *)frame->rip);
-            interrupt_print_registers(frame);
+            interrupt_print_details(frame);
         } else {
             kprintf(LOG_PANIC, "at %s", where);
         }

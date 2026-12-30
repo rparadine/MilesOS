@@ -35,6 +35,11 @@ void k_cpu_disable_interrupts(void)
     interrupts_off = true;
 }
 
+uint64_t k_cpu_page_fault_address(void)
+{
+    return 0xBAD000;
+}
+
 // Change every "name.c:123" to "name.c:N", so that editing a file breaks no test.
 static void hide_line_numbers(char *text)
 {
@@ -175,7 +180,9 @@ static void exception(void)
     k_interrupt_handle(&frame);
 }
 
-static bool reports(uint64_t vector, uint64_t error_code, const char *message)
+// The explanation is a whole line, or empty.
+static bool reports(uint64_t vector, uint64_t error_code, const char *message,
+                    const char *explanation)
 {
     char text[1024];
 
@@ -184,6 +191,7 @@ static bool reports(uint64_t vector, uint64_t error_code, const char *message)
     snprintf(text, sizeof(text),
              "\n[panic] %s\n"
              "[panic] in the code at 0xffffffff80001234\n"
+             "%s"
              "[panic] rax 00000000000000a1  rbx 00000000000000b1  rcx 00000000000000c1\n"
              "[panic] rdx 00000000000000d1  rsi 0000000000000051  rdi 00000000000000d2\n"
              "[panic] rbp 00000000000000b2  rsp 0000000000000052  r8  0000000000000008\n"
@@ -191,8 +199,19 @@ static bool reports(uint64_t vector, uint64_t error_code, const char *message)
              "[panic] r12 0000000000000012  r13 0000000000000013  r14 0000000000000014\n"
              "[panic] r15 0000000000000015  rflags 0x246  cs 0x8  ss 0x18\n"
              "[panic] MilesOS has stopped. Restart the computer to continue.\n",
-             message);
+             message, explanation);
     return panics_with(exception, text);
+}
+
+static bool explains(uint64_t error_code, const char *explanation)
+{
+    char message[128];
+    char line[128];
+
+    snprintf(message, sizeof(message), "page fault (CPU exception 14), error code 0x%lx",
+             error_code);
+    snprintf(line, sizeof(line), "[panic] %s\n", explanation);
+    return reports(14, error_code, message, line);
 }
 
 #define STOPPED "[panic] MilesOS has stopped. Restart the computer to continue.\n"
@@ -214,13 +233,21 @@ void test_panic(void)
 
     // The first and last names, one with a gap before it, and numbers without a name.
     expected_line = 0;
-    CHECK(reports(0, 0, "divide error (CPU exception 0), error code 0x0"));
-    CHECK(reports(14, 2, "page fault (CPU exception 14), error code 0x2"));
-    CHECK(reports(16, 0, "x87 floating point error (CPU exception 16), error code 0x0"));
-    CHECK(reports(30, 1, "security exception (CPU exception 30), error code 0x1"));
-    CHECK(reports(31, 0, "unknown problem (CPU exception 31), error code 0x0"));
-    CHECK(reports(32, 0, "unexpected interrupt 32"));
-    CHECK(reports(255, 0, "unexpected interrupt 255"));
+    CHECK(reports(0, 0, "divide error (CPU exception 0), error code 0x0", ""));
+    CHECK(reports(16, 0, "x87 floating point error (CPU exception 16), error code 0x0", ""));
+    CHECK(reports(30, 1, "security exception (CPU exception 30), error code 0x1", ""));
+    CHECK(reports(31, 0, "unknown problem (CPU exception 31), error code 0x0", ""));
+    CHECK(reports(32, 0, "unexpected interrupt 32", ""));
+    CHECK(reports(255, 0, "unexpected interrupt 255", ""));
+
+    CHECK(explains(0x0, "the kernel tried to read from 0xbad000, but it is not mapped"));
+    CHECK(explains(0x2, "the kernel tried to write to 0xbad000, but it is not mapped"));
+    CHECK(explains(0x3, "the kernel tried to write to 0xbad000, but that is not allowed"));
+    CHECK(explains(0x5, "a user program tried to read from 0xbad000, but that is not allowed"));
+    CHECK(explains(0x10, "the kernel tried to run code at 0xbad000, but it is not mapped"));
+    CHECK(explains(0x15, "a user program tried to run code at 0xbad000, but that is not allowed"));
+    CHECK(explains(0xB, "the kernel tried to write to 0xbad000, "
+                        "but its page table entry is invalid"));
 
     ASSERT(++evaluated);
     CHECK(evaluated == CONFIG_DEBUG);

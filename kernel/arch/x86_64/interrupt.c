@@ -3,12 +3,12 @@
  * Description: Builds the interrupt table (IDT) and decides what to do about each exception.
  *
  * Future features:
- *   - Explain what caused a page fault
  *   - Let drivers handle interrupts from their devices
  *   - Stop only the program that caused an exception, not the whole system
  */
 
 #include "interrupt.h"
+#include "cpu.h"
 #include "gdt.h"
 #include "log.h"
 #include "panic.h"
@@ -21,7 +21,15 @@
 
 #define VECTOR_NMI           2
 #define VECTOR_DOUBLE_FAULT  8
+#define VECTOR_PAGE_FAULT    14
 #define VECTOR_MACHINE_CHECK 18
+
+// Bits of a page fault's error code. See the Intel SDM Volume 3A, "Page-Fault Exceptions".
+#define PAGE_FAULT_MAPPED    (1 << 0) // The page exists, but may not be used this way.
+#define PAGE_FAULT_WRITE     (1 << 1)
+#define PAGE_FAULT_USER      (1 << 2)
+#define PAGE_FAULT_BAD_ENTRY (1 << 3) // The page table itself is wrong.
+#define PAGE_FAULT_RUN       (1 << 4)
 
 // Present, only for the kernel, and no other interrupts until this one is handled.
 #define INTERRUPT_GATE 0x8E
@@ -80,7 +88,7 @@ static const char *const exception_names[EXCEPTION_COUNT] = {
     [11] = "segment not present",
     [12] = "stack segment fault",
     [13] = "general protection fault",
-    [14] = "page fault",
+    [VECTOR_PAGE_FAULT] = "page fault",
     [16] = "x87 floating point error",
     [17] = "alignment check",
     [VECTOR_MACHINE_CHECK] = "machine check",
@@ -92,8 +100,32 @@ static const char *const exception_names[EXCEPTION_COUNT] = {
     [30] = "security exception",
 };
 
-void interrupt_print_registers(const struct interrupt_frame *frame)
+static void explain_page_fault(uint64_t error_code)
 {
+    const char *who = error_code & PAGE_FAULT_USER ? "a user program" : "the kernel";
+    const char *action = "read from";
+    const char *reason = "it is not mapped";
+
+    if (error_code & PAGE_FAULT_RUN) {
+        action = "run code at";
+    } else if (error_code & PAGE_FAULT_WRITE) {
+        action = "write to";
+    }
+    if (error_code & PAGE_FAULT_BAD_ENTRY) {
+        reason = "its page table entry is invalid";
+    } else if (error_code & PAGE_FAULT_MAPPED) {
+        reason = "that is not allowed";
+    }
+    kprintf(LOG_PANIC, "%s tried to %s 0x%lx, but %s", who, action, cpu_page_fault_address(),
+            reason);
+}
+
+void interrupt_print_details(const struct interrupt_frame *frame)
+{
+    if (frame->vector == VECTOR_PAGE_FAULT) {
+        explain_page_fault(frame->error_code);
+    }
+
     // Three to a line, so that it fits on a screen of 80 columns.
     kprintf(LOG_PANIC, "rax %016lx  rbx %016lx  rcx %016lx", frame->rax, frame->rbx, frame->rcx);
     kprintf(LOG_PANIC, "rdx %016lx  rsi %016lx  rdi %016lx", frame->rdx, frame->rsi, frame->rdi);
