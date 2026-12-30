@@ -4,7 +4,6 @@
  *
  * Future features:
  *   - List the function calls that led to the problem
- *   - Show the CPU's registers
  *   - Stop the other CPU cores first
  *   - Save the message so that it can be read after a restart
  */
@@ -13,8 +12,11 @@
 
 #include "console.h"
 #include "cpu.h"
+#include "interrupt.h"
 #include "log.h"
 #include "serial.h"
+
+#include <stddef.h>
 
 // How many panics have started
 static int started;
@@ -36,10 +38,10 @@ static void report_plainly(void (*write)(const char *text), const char *where, c
     write("\n");
 }
 
-_Noreturn void panic_at(const char *where, const char *pattern, ...)
+// Takes either a frame, or the place in the source code that noticed the problem.
+static _Noreturn void stop(const struct interrupt_frame *frame, const char *where,
+                           const char *pattern, va_list args)
 {
-    va_list args;
-
     cpu_disable_interrupts();
 
     // Counted before anything that could fail, so this can never go on forever.
@@ -51,10 +53,13 @@ _Noreturn void panic_at(const char *where, const char *pattern, ...)
         // The problem may have struck in the middle of a line.
         serial_write_char('\n');
         console_write_char('\n');
-        va_start(args, pattern);
         vkprintf(LOG_PANIC, pattern, args);
-        va_end(args);
-        kprintf(LOG_PANIC, "at %s", where);
+        if (frame) {
+            kprintf(LOG_PANIC, "in the code at %p", (void *)frame->rip);
+            interrupt_print_details(frame);
+        } else {
+            kprintf(LOG_PANIC, "at %s", where);
+        }
         kprintf(LOG_PANIC, "MilesOS has stopped. Restart the computer to continue.");
     } else if (started == 2) {
         // The serial port first, because it is the simpler of the two.
@@ -62,4 +67,20 @@ _Noreturn void panic_at(const char *where, const char *pattern, ...)
         report_plainly(console_write, where, pattern);
     }
     cpu_halt_forever();
+}
+
+_Noreturn void panic_at(const char *where, const char *pattern, ...)
+{
+    va_list args;
+
+    va_start(args, pattern);
+    stop(NULL, where, pattern, args);
+}
+
+_Noreturn void panic_interrupted(const struct interrupt_frame *frame, const char *pattern, ...)
+{
+    va_list args;
+
+    va_start(args, pattern);
+    stop(frame, "an address the CPU reported", pattern, args);
 }

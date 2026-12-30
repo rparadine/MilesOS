@@ -50,6 +50,9 @@ static inline void cpu_write_msr(uint32_t msr, uint64_t value)
 // Stop hardware from interrupting this CPU.
 void cpu_disable_interrupts(void);
 
+// The address whose use caused the last page fault. Each new one replaces it.
+uint64_t cpu_page_fault_address(void);
+
 // Turn interrupts off and stops the CPU permanently.
 _Noreturn void cpu_halt_forever(void);
 

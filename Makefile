@@ -74,7 +74,7 @@ KOBJ := $(KSRC:%=$(OUT)/obj/%.o)
 
 # Build
 
-.PHONY: all iso run run-uefi debug debug-uefi gdb test test-toolchain test-kernel test-library test-boot test-cpu clean help
+.PHONY: all iso run run-uefi debug debug-uefi gdb test test-toolchain test-kernel test-library test-boot test-cpu test-fault clean help
 .DELETE_ON_ERROR:
 
 all: $(KERNEL)
@@ -183,7 +183,7 @@ gdb: $(KERNEL)
 
 # Test and clean
 
-test: test-toolchain test-kernel test-library test-boot test-cpu
+test: test-toolchain test-kernel test-library test-boot test-cpu test-fault
 
 test-toolchain:
 	@CROSS=$(CROSS) sh tests/toolchain.sh
@@ -196,10 +196,10 @@ test-kernel: $(KERNEL)
 LIBRARY_OBJ := $(addprefix $(OUT)/obj/kernel/,core/string.c.o core/format.c.o core/log.c.o \
                  core/panic.c.o \
                  core/console.c.o drivers/video/framebuffer.c.o drivers/video/font.asm.o \
-                 arch/x86_64/memory.asm.o)
+                 arch/x86_64/interrupt.c.o arch/x86_64/interrupt.asm.o arch/x86_64/memory.asm.o)
 LIBRARY_TESTS := $(sort $(wildcard tests/host/*.c))
 
-$(OUT)/tests/library: $(LIBRARY_TESTS) tests/host/test.h kernel/include/boot.h kernel/include/panic.h $(LIBRARY_OBJ)
+$(OUT)/tests/library: $(LIBRARY_TESTS) tests/host/test.h kernel/include/boot.h kernel/include/panic.h kernel/include/interrupt.h $(LIBRARY_OBJ)
 	@mkdir -p $(@D)
 	$(CROSS)ld -r $(LIBRARY_OBJ) -o $(OUT)/tests/kernel.o
 	$(CROSS)objcopy --prefix-symbols=k_ $(OUT)/tests/kernel.o
@@ -216,6 +216,10 @@ test-boot: $(ISO)
 # Asks QEMU what the CPU looks like once the kernel has started.
 test-cpu: $(ISO) $(KERNEL)
 	@CROSS=$(CROSS) QEMU=$(QEMU) sh tests/cpu-state.sh $(ISO) $(KERNEL)
+
+# Makes the kernel fail on purpose.
+test-fault: $(ISO)
+	@QEMU=$(QEMU) XORRISO=$(XORRISO) sh tests/fault.sh $(OUT)/iso
 
 clean:
 	rm -rf build

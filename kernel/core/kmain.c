@@ -3,13 +3,14 @@
  * Description: Serves as the kernel's entry point and starts each part of the kernel in order.
  *
  * Future features:
- *   - Set up interrupts, timers and memory management
+ *   - Set up timers and memory management
  *   - Start the scheduler and the other CPU cores
  *   - Launch the first user program
  */
 
 #include "boot.h"
 #include "cpu.h"
+#include "interrupt.h"
 #include "log.h"
 #include "panic.h"
 #include "serial.h"
@@ -25,6 +26,7 @@ _Noreturn void kmain(void)
         kprintf(LOG_DEBUG, "serial port is ready");
     }
     cpu_init();
+    interrupt_init();
 
     // From here on, messages appear on the screen too.
     boot_init();
@@ -37,6 +39,10 @@ _Noreturn void kmain(void)
     // A way to see what a panic looks like, chosen from the boot menu.
     if (has_word(boot_info.cmdline, "test-panic")) {
         panic("this is only a test");
+    }
+    // The same for a CPU exception.
+    if (has_word(boot_info.cmdline, "test-exception")) {
+        interrupt_test();
     }
 
     kprintf(LOG_INFO, "nothing left to do, halting");

@@ -4,7 +4,7 @@
 # Usage: CROSS=/path/to/x86_64-elf- tests/cpu-state.sh milesos.iso kernel.elf
 #
 # Future features:
-#   - Check the interrupt table
+#   - Check that a non-maskable interrupt is caught
 #   - Check that memory protection features are turned on
 #   - Check every CPU core
 
@@ -39,10 +39,11 @@ cpu=$("${CROSS}nm" "$elf" | awk '$3 == "first_cpu" { print $1 }')
 address() { printf 'ffffffff%08x' $((0x${cpu#ffffffff} + $1)); }
 gdt=$(address "$(size_of offset_gdt)")
 task_state=$(address "$(size_of offset_task_state)")
+interrupts=$("${CROSS}nm" "$elf" | awk '$3 == "interrupt_table" { print $1 }')
 # The end of each fault stack, where the CPU has to start using it.
 stack_end() { address "$(size_of offset_fault_stacks) + $(size_of stack_size) * $1"; }
 
-# Wait for the kernel to finish, then ask QEMU for the registers and the table.
+# Wait for the kernel to finish, then ask QEMU for the registers and the tables.
 {
     waited=0
     while [ "$waited" -lt "$limit" ]; do
@@ -56,6 +57,8 @@ stack_end() { address "$(size_of offset_fault_stacks) + $(size_of stack_size) * 
     # The stacks start 0x24 bytes into the task state segment.
     echo "x /3gx 0x$task_state+0x24"
     echo "x /1hx 0x$task_state+0x66"
+    # NMI, double fault, machine check, and one without its own stack: 16 bytes each.
+    for vector in 2 8 18 14; do echo "x /1gx 0x$interrupts+$((vector * 16))"; done
     echo 'quit'
 } | "$QEMU" -M q35 -m 512M -accel tcg -cpu max -display none -no-reboot -nic none \
     -cdrom "$iso" -serial "file:$dir/serial" -monitor stdio >"$dir/state" 2>&1 || :
@@ -85,8 +88,15 @@ expect "CPU marked the task state segment as in use" ': 0x0020fb0000000000 0x[0-
 expect "double fault and NMI have their own stacks" ": 0x$(stack_end 1) 0x$(stack_end 2)"
 expect "machine check has its own stack" ": 0x$(stack_end 3)"
 expect "user programs may not use any I/O port" ': 0x0068'
+expect "CPU uses the interrupt table" "^IDT= *$interrupts 00000fff"
+# Each entry has the stack to use right after 8e, which means that it is present.
+gate() { printf '^ffffffff%08x: 0x[0-9a-f]{4}8e0%s0008' $((0x${interrupts#ffffffff} + $1 * 16)) "$2"; }
+expect "NMI switches to its own stack" "$(gate 2 2)"
+expect "double fault switches to its own stack" "$(gate 8 1)"
+expect "machine check switches to its own stack" "$(gate 18 3)"
+expect "page fault stays on the current stack" "$(gate 14 0)"
 
 if [ "$failed" -ne 0 ]; then
-    grep -E '^([CDGS]S |GDT|TR )|^[0-9a-f]+: ' "$dir/state" || tail -n 5 "$dir/state"
+    grep -E '^([CDGS]S |[GI]DT|TR )|^[0-9a-f]+: ' "$dir/state" || tail -n 5 "$dir/state"
 fi
 exit "$failed"
