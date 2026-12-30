@@ -138,6 +138,7 @@ Secure Boot can skip this step.
 | MilesOS | Starts normally |
 | MilesOS with debug messages | Shows more detail, including the memory map |
 | Test the error screen | Stops on purpose, to check that errors can be read |
+| Test a CPU exception | Uses a bad pointer on purpose, to check that the CPU reports it |
 
 It worked if the last line says `nothing left to do, halting`. That is all
 MilesOS does so far, and it does not react to the keyboard yet. To leave, hold the
