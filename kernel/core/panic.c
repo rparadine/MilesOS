@@ -15,6 +15,7 @@
 #include "interrupt.h"
 #include "log.h"
 #include "serial.h"
+#include "symbols.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -39,6 +40,18 @@ static void report_plainly(void (*write)(const char *text), const char *where, c
     write("\n");
 }
 
+static void print_location(uint64_t address)
+{
+    uint64_t offset;
+    const char *name = symbols_find(address, &offset);
+
+    if (name) {
+        kprintf(LOG_PANIC, "in the code at %p, %s+0x%lx", (void *)address, name, offset);
+    } else {
+        kprintf(LOG_PANIC, "in the code at %p", (void *)address);
+    }
+}
+
 /*
  * Takes either a frame, or the place in the source code that noticed the problem
  * and the frame pointer to list the calls from.
@@ -59,7 +72,7 @@ static _Noreturn void stop(const struct interrupt_frame *frame, const char *wher
         console_write_char('\n');
         vkprintf(LOG_PANIC, pattern, args);
         if (frame) {
-            kprintf(LOG_PANIC, "in the code at %p", (void *)frame->rip);
+            print_location(frame->rip);
             interrupt_print_details(frame);
             backtrace_print(frame->rbp);
         } else {

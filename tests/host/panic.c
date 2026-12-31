@@ -5,13 +5,14 @@
  * A panic never returns, so each one happens in a child process.
  *
  * Future features:
- *   - Check the names in the list of function calls
+ *   - Check reports from programs, once those exist
  */
 
 #include "test.h"
 
 #include "../../kernel/include/boot.h"
 #include "../../kernel/include/interrupt.h"
+#include "../../kernel/include/symbols.h"
 
 // The kernel's functions have a k_ prefix here.
 #define panic_at k_panic_at
@@ -22,6 +23,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+const char *k_symbols_find(uint64_t address, uint64_t *offset);
 void k_backtrace_print(uint64_t frame_pointer);
 void k_interrupt_handle(const struct interrupt_frame *frame);
 bool k_console_init(const struct boot_framebuffer *layout, void *pixels);
@@ -40,6 +42,14 @@ uint64_t k_cpu_page_fault_address(void)
 {
     return 0xBAD000;
 }
+
+// A made-up kernel, which starts at 0xC. Nothing is listed below that.
+const struct symbol k_symbol_table[] = {
+    {0xC, "first"},
+    {0xE, "second"},
+    {0x100, "last"},
+    {0x200, NULL},
+};
 
 // A made-up stack. Everything outside it counts as unmapped.
 static uint64_t stack[64];
@@ -233,6 +243,41 @@ static bool lists(size_t position, const char *text)
     return panics_with(print_calls, text);
 }
 
+static bool names(uint64_t return_address, const char *description)
+{
+    char text[128];
+
+    add_call(40, 50, return_address);
+    snprintf(text, sizeof(text), "[panic] called from, latest first:\n[panic]   %s\n", description);
+    return lists(40, text);
+}
+
+static bool locates(uint64_t address, const char *description)
+{
+    uint64_t offset;
+    const char *name = k_symbols_find(address, &offset);
+    char text[64] = "";
+
+    if (name) {
+        snprintf(text, sizeof(text), "%s+0x%lx", name, offset);
+    }
+    return strcmp(text, description) == 0;
+}
+
+static void test_symbols(void)
+{
+    // The address of an exception is the instruction itself, not the one after.
+    CHECK(locates(0, ""));
+    CHECK(locates(0xB, ""));
+    CHECK(locates(0xC, "first+0x0"));
+    CHECK(locates(0xD, "first+0x1"));
+    CHECK(locates(0xE, "second+0x0"));
+    CHECK(locates(0xFF, "second+0xf1"));
+    CHECK(locates(0x1FF, "last+0xff"));
+    CHECK(locates(0x200, ""));
+    CHECK(locates(UINT64_MAX, ""));
+}
+
 static void test_backtrace(void)
 {
 #define CALLED "[panic] called from, latest first:\n"
@@ -246,6 +291,14 @@ static void test_backtrace(void)
     CHECK(lists(0, CALLED A B C)); // ends at a return address of 0
     CHECK(lists(4, CALLED B C));
     CHECK(lists(20, ""));
+
+    // The names belong to the call, which ends just before the return address.
+    CHECK(names(0xC, "0x000000000000000c"));
+    CHECK(names(0xD, "0x000000000000000d  first+0x1"));
+    CHECK(names(0xE, "0x000000000000000e  first+0x2"));
+    CHECK(names(0xF, "0x000000000000000f  second+0x1"));
+    CHECK(names(0x200, "0x0000000000000200  last+0x100"));
+    CHECK(names(0x201, "0x0000000000000201"));
 
     // Damaged in ways that must not cause a crash or an endless list.
     add_call(10, 0, 0xC);
@@ -322,6 +375,7 @@ void test_panic(void)
     CHECK(explains(0xB, "the kernel tried to write to 0xbad000, "
                         "but its page table entry is invalid"));
 
+    test_symbols();
     test_backtrace();
 
     ASSERT(++evaluated);

@@ -6,13 +6,13 @@
  * So each one leads to the function that called it, like a chain.
  *
  * Future features:
- *   - Show the names of the functions
  *   - List the calls of a program or another thread
  */
 
 #include "backtrace.h"
 #include "log.h"
 #include "paging.h"
+#include "symbols.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -34,6 +34,20 @@ static bool is_readable(uint64_t address)
            paging_is_mapped(address + offsetof(struct stack_frame, return_address));
 }
 
+static void print_call(uint64_t return_address)
+{
+    uint64_t offset;
+    // The byte before it belongs to the call. After a function's last call, the
+    // address itself can already belong to the next function.
+    const char *name = symbols_find(return_address - 1, &offset);
+
+    if (name) {
+        kprintf(LOG_PANIC, "  %p  %s+0x%lx", (void *)return_address, name, offset + 1);
+    } else {
+        kprintf(LOG_PANIC, "  %p", (void *)return_address);
+    }
+}
+
 void backtrace_print(uint64_t frame_pointer)
 {
     for (size_t i = 0; is_readable(frame_pointer); i++) {
@@ -50,7 +64,7 @@ void backtrace_print(uint64_t frame_pointer)
         if (i == 0) {
             kprintf(LOG_PANIC, "called from, latest first:");
         }
-        kprintf(LOG_PANIC, "  %p", (void *)frame->return_address);
+        print_call(frame->return_address);
 
         // Stacks grow down, so a caller is always higher up. If not, this is damaged.
         if (frame->caller <= frame_pointer) {

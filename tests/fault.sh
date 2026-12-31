@@ -68,6 +68,10 @@ result=0
 grep -q '\[panic\].* the kernel tried to write to 0xbad000, but it is not mapped' "$dir/exception/serial" || result=1
 check "the page fault is explained" "$result"
 
+result=0
+grep -q '\[panic\].* in the code at 0x[0-9a-f]*, interrupt_test+0x' "$dir/exception/serial" || result=1
+check "the function with the bad pointer is named" "$result"
+
 # QEMU logged the registers too. Turn both lists into lines like "rax 0123".
 tr -d '\r' <"$dir/exception/serial" | grep -Eo '\br[a-z0-9]{1,2} +[0-9a-f]{16}\b' |
     tr -s ' ' | sort >"$dir/reported"
@@ -84,7 +88,7 @@ check "all 16 registers are reported correctly" "$result"
 "${CROSS}nm" -S "$files/boot/kernel.elf" | awk '$4 == "kmain" { print $1, $2 }' >"$dir/kmain"
 read -r start size <"$dir/kmain"
 for name in exception panic; do
-    calls=$(tr -d '\r' <"$dir/$name/serial" | sed -n 's/^\[panic\]   0xffffffff\([0-9a-f]*\)$/\1/p')
+    calls=$(tr -d '\r' <"$dir/$name/serial" | sed -n 's/^\[panic\]   0xffffffff\([0-9a-f]*\)  kmain+0x[0-9a-f]*$/\1/p')
     result=0
     case $calls in
     ????????) offset=$((0x$calls - 0x${start#ffffffff})) ;;

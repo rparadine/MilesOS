@@ -3,7 +3,6 @@
  * Description: Lists the function calls that led to a problem.
  *
  * Future features:
- *   - Show the names of the functions
  *   - List the calls of a program or another thread
  */
 
