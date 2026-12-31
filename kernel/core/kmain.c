@@ -42,6 +42,7 @@ _Noreturn void kmain(void)
         kprintf(LOG_ERROR, "MilesOS has stopped, because it cannot run on this PC");
         cpu_halt_forever();
     }
+    cpu_protect_memory();
 
     // A way to see what a panic looks like, chosen from the boot menu.
     if (has_word(boot_info.cmdline, "test-panic")) {
