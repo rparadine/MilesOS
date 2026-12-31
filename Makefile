@@ -74,7 +74,7 @@ KOBJ := $(KSRC:%=$(OUT)/obj/%.o)
 
 # Build
 
-.PHONY: all iso run run-uefi debug debug-uefi gdb test test-toolchain test-kernel test-library test-boot test-cpu test-fault clean help
+.PHONY: all iso run run-uefi debug debug-uefi gdb test test-toolchain test-kernel test-library test-boot test-cpu test-fault addr2line clean help
 .DELETE_ON_ERROR:
 
 all: $(KERNEL)
@@ -206,6 +206,13 @@ debug-uefi: $(ISO) $(UEFI_VARS)
 gdb: $(KERNEL)
 	$(GDB) -x tools/debug.gdb $(KERNEL)
 
+# Does not build the kernel, because the addresses only fit the one that failed.
+addr2line:
+	@if [ -f $(KERNEL) ] && ! $(MAKE) -q $(KERNEL) CONFIG=$(CONFIG) >/dev/null 2>&1; then \
+	    echo 'Warning: the source has changed since this kernel was built, so lines may be off.' >&2; \
+	fi
+	@CROSS=$(CROSS) sh tools/addr2line.sh $(KERNEL) $(ADDR)
+
 
 # Test and clean
 
@@ -257,6 +264,7 @@ help:
 	@echo 'make run-uefi     boot it in QEMU with UEFI firmware'
 	@echo 'make debug        boot paused, waiting for a debugger (also debug-uefi)'
 	@echo 'make gdb          connect GDB to a paused QEMU'
+	@echo 'make addr2line    find the source line for ADDR=0x... from an error screen'
 	@echo 'make test         run the automated checks'
 	@echo 'make clean        delete everything that was built'
 	@echo

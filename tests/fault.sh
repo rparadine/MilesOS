@@ -94,9 +94,25 @@ for name in exception panic; do
     ????????) offset=$((0x$calls - 0x${start#ffffffff})) ;;
     *) offset=-1 ;;
     esac
-    [ "$offset" -gt 0 ] && [ "$offset" -le $((0x$size)) ] || result=1
+    [ "$offset" -gt 0 ] && [ "$offset" -lt $((0x$size)) ] || result=1
     check "the calls that led to the $name are listed" "$result"
 done
+
+# Take addresses from the reports, and check that they lead to the right source code.
+leads_to() { # Description, address, text in that line
+    result=1
+    place=$(sh tools/addr2line.sh "$files/boot/kernel.elf" "${2:-0}" | sed -n '1s/.* at //p')
+    case $place in
+    kernel/*:[0-9]*) sed -n "${place##*:}p" "${place%:*}" | grep -Fq -- "$3" && result=0 ;;
+    esac
+    check "$1" "$result"
+}
+address() { # Name of the folder, text before the address
+    tr -d '\r' <"$dir/$1/serial" | sed -n "s/^\[panic\] $2\(0x[0-9a-f]*\).*/\1/p" | head -n 1
+}
+leads_to "the exception leads to its source line" "$(address exception 'in the code at ')" 0xBAD000
+leads_to "its call leads to its source line" "$(address exception '  ')" 'interrupt_test();'
+leads_to "the panic leads to its source line" "$(address panic '  ')" 'panic("this is only a test");'
 
 if [ "$failed" -ne 0 ]; then
     tail -n 16 "$dir"/*/qemu "$dir"/*/serial "$dir/actual" 2>/dev/null || :

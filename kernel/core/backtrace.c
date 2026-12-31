@@ -36,15 +36,16 @@ static bool is_readable(uint64_t address)
 
 static void print_call(uint64_t return_address)
 {
+    // Show the call itself, because that is the line to look for. What comes after
+    // it can be another line, or even the next function.
+    uint64_t call = return_address - 1;
     uint64_t offset;
-    // The byte before it belongs to the call. After a function's last call, the
-    // address itself can already belong to the next function.
-    const char *name = symbols_find(return_address - 1, &offset);
+    const char *name = symbols_find(call, &offset);
 
     if (name) {
-        kprintf(LOG_PANIC, "  %p  %s+0x%lx", (void *)return_address, name, offset + 1);
+        kprintf(LOG_PANIC, "  %p  %s+0x%lx", (void *)call, name, offset);
     } else {
-        kprintf(LOG_PANIC, "  %p", (void *)return_address);
+        kprintf(LOG_PANIC, "  %p", (void *)call);
     }
 }
 

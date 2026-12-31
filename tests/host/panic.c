@@ -43,10 +43,10 @@ uint64_t k_cpu_page_fault_address(void)
     return 0xBAD000;
 }
 
-// A made-up kernel, which starts at 0xC. Nothing is listed below that.
+// A made-up kernel, which starts at 0x10. Nothing is listed below that.
 const struct symbol k_symbol_table[] = {
-    {0xC, "first"},
-    {0xE, "second"},
+    {0x10, "first"},
+    {0x12, "second"},
     {0x100, "last"},
     {0x200, NULL},
 };
@@ -268,11 +268,11 @@ static void test_symbols(void)
 {
     // The address of an exception is the instruction itself, not the one after.
     CHECK(locates(0, ""));
-    CHECK(locates(0xB, ""));
-    CHECK(locates(0xC, "first+0x0"));
-    CHECK(locates(0xD, "first+0x1"));
-    CHECK(locates(0xE, "second+0x0"));
-    CHECK(locates(0xFF, "second+0xf1"));
+    CHECK(locates(0xF, ""));
+    CHECK(locates(0x10, "first+0x0"));
+    CHECK(locates(0x11, "first+0x1"));
+    CHECK(locates(0x12, "second+0x0"));
+    CHECK(locates(0xFF, "second+0xed"));
     CHECK(locates(0x1FF, "last+0xff"));
     CHECK(locates(0x200, ""));
     CHECK(locates(UINT64_MAX, ""));
@@ -285,25 +285,25 @@ static void test_backtrace(void)
 #define B      "[panic]   0x000000000000000b\n"
 #define C      "[panic]   0x000000000000000c\n"
     stack_mapped = 64;
-    add_call(0, 4, 0xA);
-    add_call(4, 10, 0xB);
-    add_call(10, 20, 0xC);
+    add_call(0, 4, 0xA + 1);
+    add_call(4, 10, 0xB + 1);
+    add_call(10, 20, 0xC + 1);
     CHECK(lists(0, CALLED A B C)); // ends at a return address of 0
     CHECK(lists(4, CALLED B C));
     CHECK(lists(20, ""));
 
-    // The names belong to the call, which ends just before the return address.
-    CHECK(names(0xC, "0x000000000000000c"));
-    CHECK(names(0xD, "0x000000000000000d  first+0x1"));
-    CHECK(names(0xE, "0x000000000000000e  first+0x2"));
-    CHECK(names(0xF, "0x000000000000000f  second+0x1"));
-    CHECK(names(0x200, "0x0000000000000200  last+0x100"));
-    CHECK(names(0x201, "0x0000000000000201"));
+    // What gets listed is the call, which ends just before the return address.
+    CHECK(names(0x10, "0x000000000000000f"));
+    CHECK(names(0x11, "0x0000000000000010  first+0x0"));
+    CHECK(names(0x12, "0x0000000000000011  first+0x1"));
+    CHECK(names(0x13, "0x0000000000000012  second+0x0"));
+    CHECK(names(0x200, "0x00000000000001ff  last+0xff"));
+    CHECK(names(0x201, "0x0000000000000200"));
 
     // Damaged in ways that must not cause a crash or an endless list.
-    add_call(10, 0, 0xC);
+    add_call(10, 0, 0xC + 1);
     CHECK(lists(0, CALLED A B C)); // goes back to the start
-    add_call(10, 10, 0xC);
+    add_call(10, 10, 0xC + 1);
     CHECK(lists(0, CALLED A B C)); // leads to itself
     stack[10] = (uint64_t)stack + 0x10000;
     CHECK(lists(0, CALLED A B C)); // leads out of the stack
@@ -319,7 +319,7 @@ static void test_backtrace(void)
 
     stack_mapped = 64;
     for (size_t i = 0; i < 20; i++) {
-        add_call(i * 2, i * 2 + 2, 0xA);
+        add_call(i * 2, i * 2 + 2, 0xA + 1);
         if (i < 16) {
             strcat(text, A);
         }
