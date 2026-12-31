@@ -80,16 +80,18 @@ save_and_handle:
     iretq
 
 ; _Noreturn void interrupt_test(void)
-; Every register gets a different value, so that a mix-up in the report shows.
+; Every register gets a different value, so that a mix-up in the report shows. RBP
+; already has one, and the list of calls needs it.
 global interrupt_test:function
 interrupt_test:
+    push rbp
+    mov rbp, rsp
     mov rax, 0x1111111111111111
     mov rbx, 0x2222222222222222
     mov rcx, 0x3333333333333333
     mov rdx, 0x4444444444444444
     mov rsi, 0x5555555555555555
     mov rdi, 0x6666666666666666
-    mov rbp, 0x7777777777777777
     mov r8, 0x8888888888888888
     mov r9, 0x9999999999999999
     mov r10, 0xAAAAAAAAAAAAAAAA

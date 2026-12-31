@@ -74,7 +74,7 @@ KOBJ := $(KSRC:%=$(OUT)/obj/%.o)
 
 # Build
 
-.PHONY: all iso run run-uefi debug debug-uefi gdb test test-toolchain test-kernel test-library test-boot test-cpu test-fault clean help
+.PHONY: all iso run run-uefi debug debug-uefi gdb test test-toolchain test-kernel test-library test-boot test-cpu test-fault addr2line clean help
 .DELETE_ON_ERROR:
 
 all: $(KERNEL)
@@ -92,8 +92,34 @@ $(OUT)/obj/%.asm.o: %.asm Makefile
 # Keep GCC from turning strlen into a call to itself.
 $(OUT)/obj/kernel/core/string.c.o: KCFLAGS += -fno-tree-loop-distribute-patterns
 
-$(KERNEL): $(KOBJ) $(LDSCRIPT)
-	$(CROSS)gcc $(KLDFLAGS) -Wl,-Map=$(OUT)/kernel.map $(KOBJ) -lgcc -o $@
+# The kernel contains a list of its own functions, to name them in error reports.
+# That takes two links: one to find out where they end up, and one to add the
+# list. It goes after the code, so adding it does not move any function. The
+# last step makes sure of that.
+SYMBOLS_TOOL := build/tools/symbols
+SYMBOLS := $(OUT)/symbols.c
+NO_SYMBOLS := $(OUT)/no-symbols.c
+SYMBOLS_OBJ := $(SYMBOLS:%=$(OUT)/obj/%.o)
+NO_SYMBOLS_OBJ := $(NO_SYMBOLS:%=$(OUT)/obj/%.o)
+FIRST_LINK := $(OUT)/kernel-no-symbols.elf
+
+$(SYMBOLS_TOOL): tools/symbols.c
+	@mkdir -p $(@D)
+	$(HOSTCC) -std=c99 -Wall -Wextra -O2 $< -o $@
+
+$(NO_SYMBOLS): $(SYMBOLS_TOOL)
+	@mkdir -p $(@D)
+	$(SYMBOLS_TOOL) >$@
+
+$(FIRST_LINK): $(KOBJ) $(NO_SYMBOLS_OBJ) $(LDSCRIPT)
+	$(CROSS)gcc $(KLDFLAGS) $(KOBJ) $(NO_SYMBOLS_OBJ) -lgcc -o $@
+
+$(SYMBOLS): $(FIRST_LINK) $(SYMBOLS_TOOL)
+	$(SYMBOLS_TOOL) $< >$@
+
+$(KERNEL): $(KOBJ) $(SYMBOLS_OBJ) $(LDSCRIPT)
+	$(CROSS)gcc $(KLDFLAGS) -Wl,-Map=$(OUT)/kernel.map $(KOBJ) $(SYMBOLS_OBJ) -lgcc -o $@
+	$(SYMBOLS_TOOL) $@ | cmp - $(SYMBOLS)
 
 # Limine's own tool, which makes the image bootable from USB on BIOS machines.
 LIMINE_TOOL := build/tools/limine
@@ -120,7 +146,7 @@ $(ISO): $(KERNEL) boot/limine.conf $(wildcard $(LIMINE)/*) $(LIMINE_TOOL) LICENS
 	    --protective-msdos-label $(OUT)/iso -o $@
 	$(LIMINE_TOOL) bios-install $@
 
--include $(KOBJ:.o=.d)
+-include $(KOBJ:.o=.d) $(SYMBOLS_OBJ:.o=.d) $(NO_SYMBOLS_OBJ:.o=.d)
 
 
 # Run and debug
@@ -180,6 +206,13 @@ debug-uefi: $(ISO) $(UEFI_VARS)
 gdb: $(KERNEL)
 	$(GDB) -x tools/debug.gdb $(KERNEL)
 
+# Does not build the kernel, because the addresses only fit the one that failed.
+addr2line:
+	@if [ -f $(KERNEL) ] && ! $(MAKE) -q $(KERNEL) CONFIG=$(CONFIG) >/dev/null 2>&1; then \
+	    echo 'Warning: the source has changed since this kernel was built, so lines may be off.' >&2; \
+	fi
+	@CROSS=$(CROSS) sh tools/addr2line.sh $(KERNEL) $(ADDR)
+
 
 # Test and clean
 
@@ -194,7 +227,7 @@ test-kernel: $(KERNEL)
 # Runs the kernel's own compiled code inside a normal Linux program. The k_
 # prefix keeps its functions apart from the C library's.
 LIBRARY_OBJ := $(addprefix $(OUT)/obj/kernel/,core/string.c.o core/format.c.o core/log.c.o \
-                 core/panic.c.o \
+                 core/panic.c.o core/backtrace.c.o core/symbols.c.o \
                  core/console.c.o drivers/video/framebuffer.c.o drivers/video/font.asm.o \
                  arch/x86_64/interrupt.c.o arch/x86_64/interrupt.asm.o arch/x86_64/memory.asm.o)
 LIBRARY_TESTS := $(sort $(wildcard tests/host/*.c))
@@ -219,7 +252,7 @@ test-cpu: $(ISO) $(KERNEL)
 
 # Makes the kernel fail on purpose.
 test-fault: $(ISO)
-	@QEMU=$(QEMU) XORRISO=$(XORRISO) sh tests/fault.sh $(OUT)/iso
+	@CROSS=$(CROSS) QEMU=$(QEMU) XORRISO=$(XORRISO) sh tests/fault.sh $(OUT)/iso
 
 clean:
 	rm -rf build
@@ -231,6 +264,7 @@ help:
 	@echo 'make run-uefi     boot it in QEMU with UEFI firmware'
 	@echo 'make debug        boot paused, waiting for a debugger (also debug-uefi)'
 	@echo 'make gdb          connect GDB to a paused QEMU'
+	@echo 'make addr2line    find the source line for ADDR=0x... from an error screen'
 	@echo 'make test         run the automated checks'
 	@echo 'make clean        delete everything that was built'
 	@echo

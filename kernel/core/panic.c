@@ -3,20 +3,22 @@
  * Description: Implements the last thing the kernel does when it cannot go on.
  *
  * Future features:
- *   - List the function calls that led to the problem
  *   - Stop the other CPU cores first
  *   - Save the message so that it can be read after a restart
  */
 
 #include "panic.h"
 
+#include "backtrace.h"
 #include "console.h"
 #include "cpu.h"
 #include "interrupt.h"
 #include "log.h"
 #include "serial.h"
+#include "symbols.h"
 
 #include <stddef.h>
+#include <stdint.h>
 
 // How many panics have started
 static int started;
@@ -38,8 +40,23 @@ static void report_plainly(void (*write)(const char *text), const char *where, c
     write("\n");
 }
 
-// Takes either a frame, or the place in the source code that noticed the problem.
-static _Noreturn void stop(const struct interrupt_frame *frame, const char *where,
+static void print_location(uint64_t address)
+{
+    uint64_t offset;
+    const char *name = symbols_find(address, &offset);
+
+    if (name) {
+        kprintf(LOG_PANIC, "in the code at %p, %s+0x%lx", (void *)address, name, offset);
+    } else {
+        kprintf(LOG_PANIC, "in the code at %p", (void *)address);
+    }
+}
+
+/*
+ * Takes either a frame, or the place in the source code that noticed the problem
+ * and the frame pointer to list the calls from.
+ */
+static _Noreturn void stop(const struct interrupt_frame *frame, const char *where, uint64_t caller,
                            const char *pattern, va_list args)
 {
     cpu_disable_interrupts();
@@ -55,10 +72,12 @@ static _Noreturn void stop(const struct interrupt_frame *frame, const char *wher
         console_write_char('\n');
         vkprintf(LOG_PANIC, pattern, args);
         if (frame) {
-            kprintf(LOG_PANIC, "in the code at %p", (void *)frame->rip);
+            print_location(frame->rip);
             interrupt_print_details(frame);
+            backtrace_print(frame->rbp);
         } else {
             kprintf(LOG_PANIC, "at %s", where);
+            backtrace_print(caller);
         }
         kprintf(LOG_PANIC, "MilesOS has stopped. Restart the computer to continue.");
     } else if (started == 2) {
@@ -74,7 +93,7 @@ _Noreturn void panic_at(const char *where, const char *pattern, ...)
     va_list args;
 
     va_start(args, pattern);
-    stop(NULL, where, pattern, args);
+    stop(NULL, where, (uint64_t)__builtin_frame_address(0), pattern, args);
 }
 
 _Noreturn void panic_interrupted(const struct interrupt_frame *frame, const char *pattern, ...)
@@ -82,5 +101,5 @@ _Noreturn void panic_interrupted(const struct interrupt_frame *frame, const char
     va_list args;
 
     va_start(args, pattern);
-    stop(frame, "an address the CPU reported", pattern, args);
+    stop(frame, "an address the CPU reported", 0, pattern, args);
 }

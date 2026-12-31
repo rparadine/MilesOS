@@ -164,6 +164,17 @@ selection** to **Non bootable** and click **START**. This erases MilesOS from it
 Run `make debug` in one terminal and `make gdb` in another. QEMU waits, paused,
 until GDB tells it to continue. Interrupts are logged to `build/qemu.log`.
 
+An error screen shows addresses. To find the line of source code for one, run:
+
+```sh
+make addr2line ADDR=0xffffffff80001234
+```
+
+Use the same `CONFIG` as the kernel that failed, so add `CONFIG=release` if you
+followed the guide for a real PC. Do this before you change or rebuild anything,
+because the addresses only fit that exact kernel. For several addresses at once,
+use `ADDR="0x... 0x..."`.
+
 
 Coding conventions are in [docs/style.md](docs/style.md).
 
