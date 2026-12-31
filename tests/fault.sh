@@ -17,7 +17,7 @@ limit=90 # Seconds to wait before giving up.
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 
-boot() { # Name of the folder for the results, word for the command line
+boot() { # Name of the folder for the results, word for the command line, CPU
     mkdir "$dir/$1"
     # The same files, except that the menu starts the test by itself.
     cp -R "$files" "$dir/$1/files"
@@ -36,7 +36,7 @@ END
         return
     }
 
-    "$QEMU" -M q35 -m 512M -accel tcg -cpu max -display none -monitor none -no-reboot -nic none \
+    "$QEMU" -M q35 -m 512M -accel tcg -cpu "$3" -display none -monitor none -no-reboot -nic none \
         -cdrom "$dir/$1/test.iso" -serial "file:$dir/$1/serial" \
         -d int -D "$dir/$1/interrupts" >"$dir/$1/qemu" 2>&1 &
     pid=$!
@@ -52,8 +52,9 @@ END
     wait "$pid" 2>/dev/null || :
 }
 
-boot exception test-exception &
-boot panic test-panic &
+boot exception test-exception max &
+boot panic test-panic "max,smap=off,model-id=CPU without smap" &
+boot unsuitable "" max,nx=off,pge=off &
 wait
 
 failed=0
@@ -71,6 +72,23 @@ check "the page fault is explained" "$result"
 result=0
 grep -q '\[panic\].* in the code at 0x[0-9a-f]*, interrupt_test+0x' "$dir/exception/serial" || result=1
 check "the function with the bad pointer is named" "$result"
+
+# One of the CPUs lacks a feature.
+result=0
+grep -Eq 'CPU has:.* smap( |.?$)' "$dir/exception/serial" || result=1
+grep -Eq 'CPU lacks:.* smap( |.?$)' "$dir/panic/serial" || result=1
+check "CPU features are detected" "$result"
+result=0
+grep -q 'CPU: CPU without smap' "$dir/panic/serial" || result=1
+check "the CPU's name is shown" "$result"
+
+# This one lacks features that MilesOS cannot do without.
+result=0
+for feature in nx pge; do
+    grep -q "\[error\] this CPU lacks $feature, which MilesOS needs" "$dir/unsuitable/serial" || result=1
+done
+if grep -q 'nothing left to do' "$dir/unsuitable/serial"; then result=1; fi
+check "an unsuitable CPU is refused" "$result"
 
 # QEMU logged the registers too. Turn both lists into lines like "rax 0123".
 tr -d '\r' <"$dir/exception/serial" | grep -Eo '\br[a-z0-9]{1,2} +[0-9a-f]{16}\b' |

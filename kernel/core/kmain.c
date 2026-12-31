@@ -10,6 +10,7 @@
 
 #include "boot.h"
 #include "cpu.h"
+#include "cpu_features.h"
 #include "interrupt.h"
 #include "log.h"
 #include "panic.h"
@@ -27,6 +28,7 @@ _Noreturn void kmain(void)
     }
     cpu_init();
     interrupt_init();
+    cpu_features_init();
 
     // From here on, messages appear on the screen too.
     boot_init();
@@ -35,6 +37,12 @@ _Noreturn void kmain(void)
     }
     kprintf(LOG_INFO, "MilesOS is starting");
     boot_log();
+    cpu_features_log();
+    if (!cpu_features_check()) {
+        kprintf(LOG_ERROR, "MilesOS has stopped, because it cannot run on this PC");
+        cpu_halt_forever();
+    }
+    cpu_protect_memory();
 
     // A way to see what a panic looks like, chosen from the boot menu.
     if (has_word(boot_info.cmdline, "test-panic")) {

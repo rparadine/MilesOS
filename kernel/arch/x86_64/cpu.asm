@@ -9,6 +9,21 @@
 bits 64
 section .text
 
+; void cpu_id(uint32_t leaf, uint32_t subleaf, struct cpu_id *result)
+global cpu_id:function
+cpu_id:
+    push rbx ; CPUID overwrites it, but C code expects it to stay the same.
+    mov r8, rdx
+    mov eax, edi
+    mov ecx, esi
+    cpuid
+    mov [r8], eax
+    mov [r8 + 4], ebx
+    mov [r8 + 8], ecx
+    mov [r8 + 12], edx
+    pop rbx
+    ret
+
 ; void cpu_disable_interrupts(void)
 global cpu_disable_interrupts:function
 cpu_disable_interrupts:

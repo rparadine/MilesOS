@@ -5,7 +5,6 @@
 #
 # Future features:
 #   - Check that a non-maskable interrupt is caught
-#   - Check that memory protection features are turned on
 #   - Check every CPU core
 
 # Exit if a command fails or this script references an unset variable.
@@ -96,7 +95,24 @@ expect "double fault switches to its own stack" "$(gate 8 1)"
 expect "machine check switches to its own stack" "$(gate 18 3)"
 expect "page fault stays on the current stack" "$(gate 14 0)"
 
+# QEMU's "max" CPU has every protection that MilesOS knows.
+has_bit() { # Description, register, bit
+    value=$(sed -n "s/.*\\b$2=\\([0-9a-f]*\\).*/\\1/p" "$dir/state")
+    if [ $((0x${value:-0} >> $3 & 1)) -eq 1 ]; then
+        printf 'ok    %s\n' "$1"
+    else
+        printf 'FAIL  %s\n' "$1"
+        failed=1
+    fi
+}
+has_bit "data cannot run as code (nx)" EFER 11
+has_bit "the kernel cannot change read-only memory (wp)" CR0 16
+has_bit "the kernel cannot run user code (smep)" CR4 20
+has_bit "the kernel cannot use user memory by accident (smap)" CR4 21
+has_bit "programs cannot look up kernel tables (umip)" CR4 11
+has_bit "kernel pages can stay in the page cache (pge)" CR4 7
+
 if [ "$failed" -ne 0 ]; then
-    grep -E '^([CDGS]S |[GI]DT|TR )|^[0-9a-f]+: ' "$dir/state" || tail -n 5 "$dir/state"
+    grep -E '^([CDGS]S |[GI]DT|TR |CR0|EFER)|^[0-9a-f]+: ' "$dir/state" || tail -n 5 "$dir/state"
 fi
 exit "$failed"

@@ -4,8 +4,6 @@
  *              C code cannot do on its own.
  *
  * Future features:
- *   - Detect which features the CPU supports
- *   - Turn on CPU protections against running or reading the wrong memory
  *   - Sleep until the next interrupt when there is nothing to do
  *   - Save and restore floating point registers for user programs
  */
@@ -28,6 +26,12 @@ struct cpu {
 // Set up the core this runs on. cpu_current only works after this.
 void cpu_init(void);
 
+/*
+ * Make this core enforce memory permissions, for the kernel too. Has to run after
+ * cpu_features_check, because it relies on the required features.
+ */
+void cpu_protect_memory(void);
+
 // The data of the core this runs on.
 static inline struct cpu *cpu_current(void)
 {
@@ -38,7 +42,17 @@ static inline struct cpu *cpu_current(void)
     return cpu;
 }
 
-// Change one of the CPU's model-specific registers, which hold its settings.
+// Read one of the CPU's model-specific registers, which hold its settings.
+static inline uint64_t cpu_read_msr(uint32_t msr)
+{
+    uint32_t low;
+    uint32_t high;
+
+    __asm__ volatile("rdmsr" : "=a"(low), "=d"(high) : "c"(msr));
+    return (uint64_t)high << 32 | low;
+}
+
+// Change one of them.
 static inline void cpu_write_msr(uint32_t msr, uint64_t value)
 {
     uint32_t low = (uint32_t)value;
@@ -46,6 +60,14 @@ static inline void cpu_write_msr(uint32_t msr, uint64_t value)
 
     __asm__ volatile("wrmsr" : : "c"(msr), "a"(low), "d"(high));
 }
+
+// What the CPUID instruction answers.
+struct cpu_id {
+    uint32_t eax, ebx, ecx, edx;
+};
+
+// Ask the CPU a question about itself. Use cpu_has to find out about a feature.
+void cpu_id(uint32_t leaf, uint32_t subleaf, struct cpu_id *result);
 
 // Stop hardware from interrupting this CPU.
 void cpu_disable_interrupts(void);
