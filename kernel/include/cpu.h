@@ -53,6 +53,9 @@ void cpu_disable_interrupts(void);
 // The address whose use caused the last page fault. Each new one replaces it.
 uint64_t cpu_page_fault_address(void);
 
+// The physical address of the top page table. The lowest 12 bits are settings.
+uint64_t cpu_page_table(void);
+
 // Turn interrupts off and stops the CPU permanently.
 _Noreturn void cpu_halt_forever(void);
 

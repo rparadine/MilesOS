@@ -194,7 +194,7 @@ test-kernel: $(KERNEL)
 # Runs the kernel's own compiled code inside a normal Linux program. The k_
 # prefix keeps its functions apart from the C library's.
 LIBRARY_OBJ := $(addprefix $(OUT)/obj/kernel/,core/string.c.o core/format.c.o core/log.c.o \
-                 core/panic.c.o \
+                 core/panic.c.o core/backtrace.c.o \
                  core/console.c.o drivers/video/framebuffer.c.o drivers/video/font.asm.o \
                  arch/x86_64/interrupt.c.o arch/x86_64/interrupt.asm.o arch/x86_64/memory.asm.o)
 LIBRARY_TESTS := $(sort $(wildcard tests/host/*.c))
@@ -219,7 +219,7 @@ test-cpu: $(ISO) $(KERNEL)
 
 # Makes the kernel fail on purpose.
 test-fault: $(ISO)
-	@QEMU=$(QEMU) XORRISO=$(XORRISO) sh tests/fault.sh $(OUT)/iso
+	@CROSS=$(CROSS) QEMU=$(QEMU) XORRISO=$(XORRISO) sh tests/fault.sh $(OUT)/iso
 
 clean:
 	rm -rf build

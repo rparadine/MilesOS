@@ -3,7 +3,6 @@
  * Description: Stops the kernel with a clear message when something is badly wrong.
  *
  * Future features:
- *   - List the function calls that led to the problem
  *   - Stop the other CPU cores first
  *   - Save the message so that it can be read after a restart
  */

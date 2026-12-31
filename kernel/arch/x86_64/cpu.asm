@@ -21,6 +21,12 @@ cpu_page_fault_address:
     mov rax, cr2
     ret
 
+; uint64_t cpu_page_table(void)
+global cpu_page_table:function
+cpu_page_table:
+    mov rax, cr3
+    ret
+
 ; _Noreturn void cpu_halt_forever(void)
 ; Halts the CPU forever, even if a wake event occurs.
 global cpu_halt_forever:function
