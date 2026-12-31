@@ -1,0 +1,92 @@
+# File: test.yml
+# Description: Build and test MilesOS on GitHub, for pull requests and after merging.
+#
+# Future features:
+#   - Keep the image and the logs when a test fails
+#   - Check the code formatting
+
+name: Tests
+
+on:
+  pull_request:
+    branches: [experimental, main]
+  # Also run after a merge. Pull requests can only reuse a compiler that was
+  # saved by the branch they go into, or by the default branch.
+  push:
+    branches: [experimental, main]
+
+# Pull requests can contain anyone's code, so do not let it change the repository.
+permissions:
+  contents: read
+
+# A new push to a pull request replaces the run that is still busy with the old one.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  # Building the cross-compiler is slow, so save it until its script or patches change.
+  compiler:
+    name: Cross-compiler
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      # SHA-256 repositories like this one need v6.0.3 or newer.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Look for a saved compiler
+        id: saved
+        uses: actions/cache@v6
+        with:
+          path: ~/opt/cross
+          key: cross-ubuntu-24.04-${{ hashFiles('tools/build-toolchain.sh', 'tools/patches/**') }}
+          lookup-only: true
+
+      - name: Install what the compiler needs
+        if: steps.saved.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bison flex texinfo curl xz-utils \
+              libgmp-dev libmpfr-dev libmpc-dev
+
+      - name: Build the compiler
+        if: steps.saved.outputs.cache-hit != 'true'
+        run: tools/build-toolchain.sh
+
+  test:
+    name: Test (${{ matrix.config }})
+    needs: compiler
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      # Let the other build finish if one fails, to see whether both are affected.
+      fail-fast: false
+      matrix:
+        config: [debug, release]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install what the build and tests need
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libgmp-dev libmpfr-dev libmpc-dev \
+              nasm xorriso qemu-system-x86 ovmf
+
+      - name: Get the compiler
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/opt/cross
+          # Has to be the same key as above.
+          key: cross-ubuntu-24.04-${{ hashFiles('tools/build-toolchain.sh', 'tools/patches/**') }}
+          fail-on-cache-miss: true
+
+      - name: Build
+        run: make iso CONFIG=${{ matrix.config }}
+
+      # Keep going after a failure, so that one run shows everything that is wrong.
+      - name: Test
+        run: make -k test CONFIG=${{ matrix.config }}
