@@ -23,6 +23,7 @@ extern int checks, failures;
     } while (0)
 
 void test_console(void);
+void test_cpu_features(void);
 void test_panic(void);
 
 // What the kernel sent to the stand-in serial port.
