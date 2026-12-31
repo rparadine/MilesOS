@@ -3,7 +3,6 @@
  * Description: Finds out what the CPU is called and what it can do.
  *
  * Future features:
- *   - Stop with a clear message if the CPU lacks something MilesOS needs
  *   - Tell fast and efficient cores apart
  */
 
@@ -60,5 +59,8 @@ bool cpu_has(enum cpu_feature feature);
 
 // Print the CPU's name, and its features as debug messages.
 void cpu_features_log(void);
+
+// Whether the CPU has everything that MilesOS cannot do without. If not, explain what is missing.
+bool cpu_features_check(void);
 
 #endif

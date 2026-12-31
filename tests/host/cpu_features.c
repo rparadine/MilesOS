@@ -4,7 +4,7 @@
  * features.
  *
  * Future features:
- *   - Check that a CPU that lacks a required feature is refused
+ *   - Test CPUs that mix fast and efficient cores
  */
 
 #include "test.h"
@@ -17,6 +17,7 @@
 void k_cpu_features_init(void);
 bool k_cpu_has(enum cpu_feature feature);
 void k_cpu_features_log(void);
+bool k_cpu_features_check(void);
 void k_log_show_debug(void);
 
 // What the made-up CPU answers.
@@ -67,6 +68,47 @@ static bool only(uint32_t *answer, int bit, enum cpu_feature feature)
     bool result = count_features() == 1 && k_cpu_has(feature);
     *answer = 0;
     return result;
+}
+
+// The oldest kind of CPU that can run MilesOS, minus some bits.
+static bool runs_without(uint32_t basic_bits, uint32_t extended_bits)
+{
+    reset(1, 0x80000001);
+    basic[1].edx = (1U << 4 | 1U << 9 | 1U << 13 | 1U << 16 | 7U << 24) & ~basic_bits;
+    extended[1].edx = (1U << 11 | 1U << 20) & ~extended_bits;
+    k_cpu_features_init();
+    clear_printed();
+    return k_cpu_features_check();
+}
+
+static bool refuses(uint32_t basic_bits, uint32_t extended_bits, const char *name)
+{
+    char text[64];
+
+    snprintf(text, sizeof(text), "[error] this CPU lacks %s, which MilesOS needs\n", name);
+    return !runs_without(basic_bits, extended_bits) && strcmp(printed, text) == 0;
+}
+
+static void test_required(void)
+{
+    CHECK(runs_without(0, 0));
+    CHECK(strcmp(printed, "") == 0);
+    CHECK(refuses(1U << 4, 0, "tsc"));
+    CHECK(refuses(1U << 9, 0, "apic"));
+    CHECK(refuses(1U << 13, 0, "pge"));
+    CHECK(refuses(1U << 16, 0, "pat"));
+    CHECK(refuses(1U << 24, 0, "fxsr"));
+    CHECK(refuses(1U << 25, 0, "sse"));
+    CHECK(refuses(1U << 26, 0, "sse2"));
+    CHECK(refuses(0, 1U << 11, "syscall"));
+
+    // Everything that is missing is listed. NX comes with advice.
+    CHECK(!runs_without(1U << 13, 1U << 20));
+    CHECK(strcmp(printed,
+                 "[error] this CPU lacks nx, which MilesOS needs\n"
+                 "[error] this CPU lacks pge, which MilesOS needs\n"
+                 "[error] nx may only be turned off: look for \"Execute Disable\", \"NX\" or\n"
+                 "[error] \"No-Execute\" in the firmware settings of this PC\n") == 0);
 }
 
 void test_cpu_features(void)
@@ -135,5 +177,7 @@ void test_cpu_features(void)
         }
     }
     CHECK(words == CPU_FEATURE_COUNT);
+
+    test_required();
     clear_printed();
 }

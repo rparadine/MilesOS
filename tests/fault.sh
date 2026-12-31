@@ -54,6 +54,7 @@ END
 
 boot exception test-exception max &
 boot panic test-panic "max,smap=off,model-id=CPU without smap" &
+boot unsuitable "" max,nx=off,pge=off &
 wait
 
 failed=0
@@ -80,6 +81,14 @@ check "CPU features are detected" "$result"
 result=0
 grep -q 'CPU: CPU without smap' "$dir/panic/serial" || result=1
 check "the CPU's name is shown" "$result"
+
+# This one lacks features that MilesOS cannot do without.
+result=0
+for feature in nx pge; do
+    grep -q "\[error\] this CPU lacks $feature, which MilesOS needs" "$dir/unsuitable/serial" || result=1
+done
+if grep -q 'nothing left to do' "$dir/unsuitable/serial"; then result=1; fi
+check "an unsuitable CPU is refused" "$result"
 
 # QEMU logged the registers too. Turn both lists into lines like "rax 0123".
 tr -d '\r' <"$dir/exception/serial" | grep -Eo '\br[a-z0-9]{1,2} +[0-9a-f]{16}\b' |

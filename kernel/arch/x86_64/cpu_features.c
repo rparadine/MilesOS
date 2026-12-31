@@ -6,7 +6,6 @@
  * four registers, where a single bit usually stands for one feature.
  *
  * Future features:
- *   - Stop with a clear message if the CPU lacks something MilesOS needs
  *   - Tell fast and efficient cores apart
  */
 
@@ -72,6 +71,14 @@ static const struct feature features[CPU_FEATURE_COUNT] = {
     [CPU_AES] = {"aes", LEAF_FEATURES, ECX, 25},
 
     [CPU_HYPERVISOR] = {"hypervisor", LEAF_FEATURES, ECX, 31},
+};
+
+/*
+ * What MilesOS cannot do without. Every 64-bit CPU should have these, although NX
+ * can be turned off. Anything newer needs a fallback instead of a place here.
+ */
+static const enum cpu_feature required[] = {
+    CPU_NX, CPU_PGE, CPU_PAT, CPU_APIC, CPU_TSC, CPU_SYSCALL, CPU_FXSR, CPU_SSE, CPU_SSE2,
 };
 
 static bool present[CPU_FEATURE_COUNT];
@@ -151,4 +158,22 @@ void cpu_features_log(void)
     kprintf(LOG_INFO, "CPU: %s", *start ? start : "unknown");
     log_features("CPU has:", true);
     log_features("CPU lacks:", false);
+}
+
+bool cpu_features_check(void)
+{
+    bool complete = true;
+
+    for (size_t i = 0; i < sizeof(required) / sizeof(required[0]); i++) {
+        if (!cpu_has(required[i])) {
+            kprintf(LOG_ERROR, "this CPU lacks %s, which MilesOS needs",
+                    features[required[i]].name);
+            complete = false;
+        }
+    }
+    if (!cpu_has(CPU_NX)) {
+        kprintf(LOG_ERROR, "nx may only be turned off: look for \"Execute Disable\", \"NX\" or");
+        kprintf(LOG_ERROR, "\"No-Execute\" in the firmware settings of this PC");
+    }
+    return complete;
 }

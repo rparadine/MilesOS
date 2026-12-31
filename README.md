@@ -154,6 +154,7 @@ Turn Secure Boot back on when you have finished testing.
 | A message mentions Secure Boot or a security violation | Secure Boot is still on |
 | The PC starts Windows as usual | Press the boot menu key earlier, or choose Restart in Windows instead of Shut down |
 | The screen stays black, or the PC restarts | Choose "MilesOS with debug messages" and photograph the last thing it shows |
+| It says that the CPU lacks `nx` | Turn on "Execute Disable", "NX" or "No-Execute" in the firmware settings, if it is there |
 | It stops at a line marked `[panic]` or `[error]` | Photograph the screen. The message says what went wrong |
 
 To use the stick for files again, open Rufus, choose the stick, set **Boot
