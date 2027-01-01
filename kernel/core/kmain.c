@@ -8,6 +8,7 @@
  *   - Launch the first user program
  */
 
+#include "acpi.h"
 #include "boot.h"
 #include "cpu.h"
 #include "cpu_features.h"
@@ -43,6 +44,7 @@ _Noreturn void kmain(void)
         cpu_halt_forever();
     }
     cpu_protect_memory();
+    acpi_init();
 
     // A way to see what a panic looks like, chosen from the boot menu.
     if (has_word(boot_info.cmdline, "test-panic")) {

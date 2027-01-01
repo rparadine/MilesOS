@@ -9,6 +9,8 @@
 #ifndef MILESOS_TEST_H
 #define MILESOS_TEST_H
 
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 
 extern int checks, failures;
@@ -22,6 +24,7 @@ extern int checks, failures;
         }                                                                                          \
     } while (0)
 
+void test_acpi(void);
 void test_console(void);
 void test_cpu_features(void);
 void test_panic(void);
@@ -32,5 +35,8 @@ void clear_printed(void);
 
 // If set, called before each character reaches the serial port.
 extern void (*before_serial)(void);
+
+// Whether an address is in the made-up memory that holds the ACPI tables.
+bool firmware_is_mapped(uint64_t address);
 
 #endif

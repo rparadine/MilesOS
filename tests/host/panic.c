@@ -57,7 +57,8 @@ static size_t stack_mapped;
 
 bool k_paging_is_mapped(uint64_t address)
 {
-    return address >= (uint64_t)stack && address < (uint64_t)(stack + stack_mapped);
+    return firmware_is_mapped(address) ||
+           (address >= (uint64_t)stack && address < (uint64_t)(stack + stack_mapped));
 }
 
 // Change every "name.c:123" to "name.c:N", so that editing a file breaks no test.

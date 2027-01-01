@@ -40,6 +40,14 @@ boot() { # Name, then extra QEMU options
     wait "$pid" 2>/dev/null || :
 
     printf '%s  boots from %s\n' "$result" "$name"
+    # BIOS and UEFI have different ACPI tables, in different places.
+    if [ "$result" != FAIL ]; then
+        if ! grep -q 'found [1-9][0-9]* ACPI tables' "$dir/$name.serial" ||
+            grep '\[warn\].*ACPI' "$dir/$name.serial"; then
+            result=FAIL
+        fi
+        printf '%s  finds the ACPI tables from %s\n' "$result" "$name"
+    fi
     if [ "$result" = FAIL ]; then
         tail -n 5 "$dir/$name.qemu" "$dir/$name.serial" 2>/dev/null || :
         touch "$dir/failed"
