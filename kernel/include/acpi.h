@@ -3,7 +3,7 @@
  * Description: Finds the ACPI tables, which the firmware uses to describe the PC's hardware.
  *
  * Future features:
- *   - Read the interrupt controllers, CPU cores, timers and PCI details
+ *   - Read the timers and PCI details
  *   - Turn the PC off, and react to the power button
  */
 

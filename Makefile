@@ -230,7 +230,8 @@ LIBRARY_OBJ := $(addprefix $(OUT)/obj/kernel/,core/string.c.o core/format.c.o co
                  core/panic.c.o core/backtrace.c.o core/symbols.c.o \
                  core/console.c.o drivers/video/framebuffer.c.o drivers/video/font.asm.o \
                  arch/x86_64/interrupt.c.o arch/x86_64/interrupt.asm.o arch/x86_64/memory.asm.o \
-                 arch/x86_64/cpu_features.c.o drivers/acpi/acpi.c.o)
+                 arch/x86_64/cpu_features.c.o drivers/acpi/acpi.c.o \
+                 drivers/acpi/madt.c.o)
 LIBRARY_TESTS := $(sort $(wildcard tests/host/*.c))
 
 $(OUT)/tests/library: $(LIBRARY_TESTS) tests/host/test.h $(wildcard kernel/include/*.h) $(LIBRARY_OBJ)

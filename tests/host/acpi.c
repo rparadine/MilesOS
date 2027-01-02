@@ -105,6 +105,14 @@ static void start(void)
     k_acpi_init();
 }
 
+void make_firmware_with_madt(const uint8_t *data, size_t size)
+{
+    reset();
+    memcpy(memory + MADT + 36, data, size);
+    make_table(MADT, "APIC", 36 + size);
+    start();
+}
+
 static bool found(const char *signature, uint64_t phys)
 {
     return k_acpi_find(signature) == (const void *)(memory + phys);

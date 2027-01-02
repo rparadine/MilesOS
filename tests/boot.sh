@@ -21,7 +21,7 @@ trap 'rm -rf "$dir"' EXIT
 boot() { # Name, then extra QEMU options
     name=$1
     shift
-    "$QEMU" -M q35 -m 512M -smp 2 -accel tcg -cpu max -display none -monitor none -no-reboot \
+    "$QEMU" -M q35 -m 512M -smp 2,maxcpus=4 -accel tcg -cpu max -display none -monitor none -no-reboot \
         -nic none -serial "file:$dir/$name.serial" "$@" >"$dir/$name.qemu" 2>&1 &
     pid=$!
     waited=0
@@ -47,6 +47,9 @@ boot() { # Name, then extra QEMU options
             result=FAIL
         fi
         printf '%s  finds the ACPI tables from %s\n' "$result" "$name"
+        # This PC has two cores, and room for two more that are not there.
+        grep -q 'ACPI lists 2 CPU cores and 1 I/O APICs' "$dir/$name.serial" || result=FAIL
+        printf '%s  finds the CPU cores and interrupt controller from %s\n' "$result" "$name"
     fi
     if [ "$result" = FAIL ]; then
         tail -n 5 "$dir/$name.qemu" "$dir/$name.serial" 2>/dev/null || :

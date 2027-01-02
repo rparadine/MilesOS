@@ -14,6 +14,7 @@
 #include "cpu_features.h"
 #include "interrupt.h"
 #include "log.h"
+#include "madt.h"
 #include "panic.h"
 #include "serial.h"
 #include "string.h"
@@ -45,6 +46,7 @@ _Noreturn void kmain(void)
     }
     cpu_protect_memory();
     acpi_init();
+    madt_init();
 
     // A way to see what a panic looks like, chosen from the boot menu.
     if (has_word(boot_info.cmdline, "test-panic")) {

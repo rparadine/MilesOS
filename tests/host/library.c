@@ -271,6 +271,7 @@ int main(void)
     test_panic();
     test_cpu_features();
     test_acpi();
+    test_madt();
     printf("%s  kernel library: %d checks, %d failed\n", failures ? "FAIL" : "ok  ", checks,
            failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
